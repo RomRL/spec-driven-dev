@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Why Spec-Driven Development?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+/* ===== Engine: Reset ===== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+
+/* ===== Engine: Viewport Discipline ===== */
+.deck { width: 100vw; height: 100vh; height: 100dvh; position: relative; }
+.slide {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: clamp(2rem, 5vh, 60px) clamp(2rem, 5vw, 80px);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+  transform: translateX(40px);
+  overflow: hidden;
+}
+.slide.active { opacity: 1; pointer-events: auto; transform: translateX(0); }
+.slide:not(.active) * { pointer-events: none; }
+.slide.active * { pointer-events: auto; }
+
+@media (max-height: 700px) { .slide { padding: clamp(1rem, 3vh, 2rem) clamp(1.5rem, 4vw, 3rem); } }
+@media (max-height: 600px) { .slide { padding: clamp(0.75rem, 2vh, 1.5rem) clamp(1rem, 3vw, 2rem); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+  .slide { transition-duration: 0.2s !important; }
+}
+
+/* ===== Engine: Entry Animations ===== */
+[data-enter] { opacity: 0; transform: translateY(20px); }
+.slide.active [data-enter] {
+  animation: _enter 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 0.12s);
+}
+@keyframes _enter { to { opacity: 1; transform: translateY(0); } }
+
+/* ===== Engine: Mermaid ===== */
+.mermaid svg { max-width: 100%; height: auto; }
+
+/* ===== Engine: Navigation UI ===== */
+.nav { position: fixed; bottom: 24px; right: 40px; display: flex; gap: 8px; z-index: 100; }
+.nav button { width: 40px; height: 40px; border: 1px solid rgba(118,185,0,0.3); background: rgba(118,185,0,0.08); color: rgba(118,185,0,0.7); border-radius: 6px; cursor: pointer; font-size: 1em; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(8px); transition: all 0.2s; }
+.nav button:hover { background: rgba(118,185,0,0.2); color: #76b900; }
+.progress { position: fixed; bottom: 0; left: 0; height: 3px; background: #76b900; transition: width 0.4s ease; z-index: 100; }
+.page-num { position: fixed; bottom: 28px; left: 40px; font-size: 0.8em; opacity: 0.3; font-family: 'JetBrains Mono', monospace; color: #e6edf3; }
+
+/* ===== Engine: Mermaid inspection UI ===== */
+.diagram-shell { position: relative; display: block; }
+.diagram-shell > .mermaid { display: block; }
+.diagram-expandable { cursor: zoom-in; }
+.diagram-expand-btn {
+  position: absolute; top: 12px; right: 12px; z-index: 3;
+  border: 1px solid rgba(118,185,0,0.3); background: rgba(13,17,23,0.85); color: #76b900;
+  border-radius: 999px; padding: 8px 12px; font-size: 12px; line-height: 1;
+  cursor: pointer; backdrop-filter: blur(8px); opacity: 0.88;
+}
+.diagram-modal {
+  position: fixed; inset: 0; z-index: 300;
+  display: flex; align-items: center; justify-content: center; padding: 28px;
+  background: rgba(0,0,0,0.7); backdrop-filter: blur(10px);
+  opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+}
+.diagram-modal.active { opacity: 1; pointer-events: auto; }
+.diagram-modal-card {
+  width: min(94vw, 1680px); height: min(92vh, 980px);
+  border: 1px solid rgba(118,185,0,0.2); border-radius: 24px;
+  background: rgba(13,17,23,0.97); color: #e6edf3;
+  box-shadow: 0 24px 120px rgba(0,0,0,0.5);
+  display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
+}
+.diagram-modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 18px 22px; border-bottom: 1px solid rgba(118,185,0,0.15);
+}
+.diagram-modal-title { font-size: 16px; font-weight: 600; color: #76b900; }
+.diagram-modal-close {
+  border: 1px solid rgba(118,185,0,0.3); background: rgba(118,185,0,0.08);
+  color: #76b900; border-radius: 999px; padding: 8px 14px; cursor: pointer;
+}
+.diagram-modal-body { overflow: hidden; padding: 20px; cursor: grab; touch-action: none; }
+.diagram-modal-body.is-panning { cursor: grabbing; }
+.diagram-modal-viewport { position: relative; width: 100%; height: 100%; min-height: 100%; overflow: hidden; }
+.diagram-modal-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.diagram-modal-stage svg,
+.diagram-modal-stage .diagram-modal-svg { display: block; max-width: none; height: auto; }
+body.modal-open .nav, body.modal-open .page-num, body.modal-open .progress { opacity: 0.1; pointer-events: none; }
+
+/* ===== Design System ===== */
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface2: #1c2128;
+  --accent: #76b900;
+  --accent-dim: rgba(118,185,0,0.15);
+  --accent-border: rgba(118,185,0,0.3);
+  --text: #e6edf3;
+  --text-dim: #8b949e;
+  --red: #f85149;
+  --orange: #d29922;
+  --blue: #58a6ff;
+}
+
+html, body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+
+/* Background noise texture */
+.slide::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% -10%, rgba(118,185,0,0.06) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+.slide > * { position: relative; z-index: 1; }
+
+/* Typography */
+h1 { font-family: 'Inter', sans-serif; font-weight: 800; letter-spacing: -0.03em; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; color: var(--text); }
+h2 { font-family: 'Inter', sans-serif; font-weight: 700; letter-spacing: -0.02em; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.2; color: var(--text); margin-bottom: clamp(1rem, 2.5vh, 1.8rem); }
+p { font-size: clamp(0.9rem, 1.6vw, 1.1rem); line-height: 1.6; color: var(--text-dim); }
+
+/* Tag / badge */
+.tag {
+  display: inline-block;
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: clamp(0.7rem, 1.1vw, 0.8rem);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: clamp(0.8rem, 2vh, 1.2rem);
+}
+
+/* Cards grid */
+.cards { display: grid; gap: clamp(0.6rem, 1.5vh, 1rem); }
+.cards-2 { grid-template-columns: 1fr 1fr; }
+.cards-3 { grid-template-columns: repeat(3, 1fr); }
+.cards-4 { grid-template-columns: repeat(4, 1fr); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 12px;
+  padding: clamp(0.8rem, 2vh, 1.2rem) clamp(0.8rem, 2vw, 1.2rem);
+}
+.card-accent { border-color: var(--accent-border); background: var(--accent-dim); }
+.card-red { border-color: rgba(248,81,73,0.3); background: rgba(248,81,73,0.07); }
+.card-orange { border-color: rgba(210,153,34,0.3); background: rgba(210,153,34,0.07); }
+.card-blue { border-color: rgba(88,166,255,0.3); background: rgba(88,166,255,0.07); }
+
+.card-icon { font-size: clamp(1.4rem, 2.5vw, 2rem); margin-bottom: 0.4rem; }
+.card-title { font-size: clamp(0.8rem, 1.4vw, 0.95rem); font-weight: 700; color: var(--text); margin-bottom: 0.3rem; }
+.card-body { font-size: clamp(0.72rem, 1.2vw, 0.82rem); color: var(--text-dim); line-height: 1.5; }
+
+/* Two column layout */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 4vw, 3rem); align-items: start; }
+.two-col-wide { display: grid; grid-template-columns: 2fr 3fr; gap: clamp(1.5rem, 4vw, 3rem); align-items: center; }
+
+/* Code block */
+.code-block {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: clamp(0.8rem, 2vh, 1.2rem) clamp(0.8rem, 2vw, 1.2rem);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.7rem, 1.2vw, 0.82rem);
+  line-height: 1.7;
+  color: var(--text-dim);
+  overflow: hidden;
+}
+.code-block .cmd { color: var(--accent); }
+.code-block .ok { color: #3fb950; }
+.code-block .comment { color: #555; }
+
+/* Check list */
+.check-list { list-style: none; display: flex; flex-direction: column; gap: clamp(0.5rem, 1.2vh, 0.8rem); }
+.check-list li { display: flex; align-items: flex-start; gap: 0.7rem; font-size: clamp(0.82rem, 1.4vw, 0.95rem); line-height: 1.5; color: var(--text-dim); }
+.check-list li::before { content: '✓'; color: var(--accent); font-weight: 700; flex-shrink: 0; margin-top: 0.05em; }
+.x-list li::before { content: '✗'; color: var(--red); }
+
+/* Stat block */
+.stat { text-align: center; }
+.stat-num { font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; color: var(--accent); letter-spacing: -0.03em; }
+.stat-label { font-size: clamp(0.7rem, 1.2vw, 0.82rem); color: var(--text-dim); margin-top: 0.2rem; }
+
+/* Subtitle / lead */
+.lead { font-size: clamp(1rem, 2vw, 1.3rem); color: var(--text-dim); line-height: 1.6; max-width: 620px; }
+
+/* Divider */
+.divider { width: 48px; height: 3px; background: var(--accent); border-radius: 2px; margin: clamp(0.6rem, 1.5vh, 1rem) 0; }
+
+/* Highlight text */
+.hl { color: var(--accent); }
+.hl-red { color: var(--red); }
+
+/* Mermaid override */
+.mermaid { max-height: 38vh; }
+
+/* ===== IDE File Viewer ===== */
+.ide-window {
+  background: #090d12;
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 10px;
+  overflow: hidden;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.6rem, 1vw, 0.72rem);
+  line-height: 1.6;
+}
+.ide-titlebar {
+  background: #1c2128;
+  padding: 6px 12px;
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.ide-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.ide-path {
+  font-size: clamp(0.58rem, 0.9vw, 0.66rem);
+  color: #4a5568; margin-left: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ide-tabs {
+  display: flex;
+  background: #161b22;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  overflow-x: auto;
+}
+.ide-tab {
+  padding: 5px 12px;
+  font-size: clamp(0.6rem, 0.95vw, 0.68rem);
+  color: #4a5568;
+  cursor: pointer;
+  border-right: 1px solid rgba(255,255,255,0.05);
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+  white-space: nowrap;
+  user-select: none;
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+}
+.ide-tab.active {
+  color: #e6edf3;
+  border-bottom-color: #76b900;
+  background: #090d12;
+}
+.ide-tab:hover:not(.active) { color: #8b949e; background: rgba(255,255,255,0.03); }
+.ide-tab .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: #76b900; opacity: 0; transition: opacity 0.15s; flex-shrink: 0; }
+.ide-tab.active .tab-dot { opacity: 1; }
+.ide-content { display: none; padding: 8px 0; }
+.ide-content.active { display: block; }
+.ide-line { display: flex; align-items: flex-start; padding: 0; }
+.ide-line:hover { background: rgba(255,255,255,0.025); }
+.ide-lnum {
+  min-width: 34px; text-align: right;
+  padding: 0 10px 0 6px;
+  color: #2d3748; font-size: clamp(0.56rem, 0.88vw, 0.65rem);
+  user-select: none; flex-shrink: 0; line-height: 1.6;
+}
+.ide-code { color: #8b949e; padding-right: 10px; line-height: 1.6; }
+.ide-blank { height: clamp(4px, 0.8vh, 7px); }
+/* MD token colors */
+.t-h2    { color: #79c0ff; font-weight: 600; }
+.t-h3    { color: #a5d6ff; font-weight: 600; }
+.t-bold  { color: #e6edf3; font-weight: 600; }
+.t-check { color: #3fb950; }
+.t-cross { color: #f85149; }
+.t-path  { color: #ffa657; }
+.t-num   { color: #76b900; font-weight: 600; }
+.t-dim   { color: #3d4654; }
+.t-str   { color: #a5d6ff; }
+.t-key   { color: #e6edf3; }
+
+/* ===== Interactive: Card hover lift ===== */
+.card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  cursor: default;
+}
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+  border-color: rgba(118,185,0,0.35);
+}
+.card-red:hover  { border-color: rgba(248,81,73,0.55); box-shadow: 0 8px 28px rgba(248,81,73,0.1); }
+.card-orange:hover { border-color: rgba(210,153,34,0.55); box-shadow: 0 8px 28px rgba(210,153,34,0.1); }
+.card-accent:hover { border-color: rgba(118,185,0,0.6); box-shadow: 0 8px 28px rgba(118,185,0,0.15); }
+
+/* ===== Interactive: Dot navigation ===== */
+.dot-nav {
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 7px; align-items: center; z-index: 100;
+  background: rgba(13,17,23,0.7); backdrop-filter: blur(12px);
+  padding: 7px 14px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.07);
+}
+.dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(255,255,255,0.2); cursor: pointer;
+  transition: all 0.25s ease; position: relative; flex-shrink: 0;
+}
+.dot:hover { background: rgba(118,185,0,0.6); transform: scale(1.3); }
+.dot.active { background: #76b900; width: 22px; border-radius: 4px; }
+body.modal-open .dot-nav { opacity: 0.08; pointer-events: none; }
+
+/* Shared floating tooltip (JS-positioned, escapes pill container) */
+#navTooltip {
+  position: fixed;
+  background: rgba(10,14,20,0.97);
+  color: #e6edf3;
+  font-size: 11.5px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(118,185,0,0.3);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 9999;
+  transform: translateX(-50%);
+}
+#navTooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%; left: 50%; transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: rgba(118,185,0,0.3);
+}
+
+/* ===== Interactive: Overview modal ===== */
+.overview-modal {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(5,8,13,0.92); backdrop-filter: blur(14px);
+  display: flex; flex-direction: column;
+  padding: 32px 40px;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.overview-modal.active { opacity: 1; pointer-events: auto; }
+.overview-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 24px;
+}
+.overview-title { font-size: 1rem; font-weight: 700; color: var(--accent); letter-spacing: 0.04em; text-transform: uppercase; }
+.overview-close {
+  border: 1px solid rgba(118,185,0,0.3); background: rgba(118,185,0,0.08);
+  color: #76b900; border-radius: 999px; padding: 6px 16px; cursor: pointer;
+  font-size: 0.82rem; transition: background 0.2s;
+}
+.overview-close:hover { background: rgba(118,185,0,0.2); }
+.overview-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px; overflow-y: auto;
+}
+.overview-thumb {
+  background: var(--surface); border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 10px; padding: 14px 12px; cursor: pointer;
+  transition: all 0.2s ease; display: flex; flex-direction: column; gap: 6px;
+}
+.overview-thumb:hover { border-color: var(--accent-border); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+.overview-thumb.active-thumb { border-color: var(--accent); background: var(--accent-dim); }
+.ov-num { font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; color: var(--accent); opacity: 0.6; }
+.ov-tag { font-size: 0.68rem; color: var(--accent); background: var(--accent-dim); border-radius: 4px; padding: 1px 6px; display: inline-block; }
+.ov-title { font-size: 0.8rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+
+/* ===== Interactive: Keyboard shortcuts panel ===== */
+.shortcuts-panel {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 250; background: rgba(13,17,23,0.97);
+  border: 1px solid rgba(118,185,0,0.25); border-radius: 16px;
+  padding: 28px 32px; min-width: 280px;
+  box-shadow: 0 20px 80px rgba(0,0,0,0.6);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  backdrop-filter: blur(20px);
+}
+.shortcuts-panel.active { opacity: 1; pointer-events: auto; }
+.shortcuts-title { font-size: 0.78rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 16px; }
+.shortcut-row { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 10px; }
+.shortcut-row:last-child { margin-bottom: 0; }
+.shortcut-key {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;
+  background: var(--surface2); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 5px; padding: 3px 8px; color: var(--text); white-space: nowrap;
+}
+.shortcut-desc { font-size: 0.78rem; color: var(--text-dim); }
+.help-btn {
+  position: fixed; bottom: 26px; right: 96px; z-index: 100;
+  width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid rgba(118,185,0,0.25); background: rgba(118,185,0,0.07);
+  color: rgba(118,185,0,0.5); cursor: pointer; font-size: 0.82rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s; backdrop-filter: blur(8px);
+}
+.help-btn:hover { background: rgba(118,185,0,0.18); color: #76b900; }
+body.modal-open .help-btn { opacity: 0.08; pointer-events: none; }
+
+/* ===== Thank You slide special styles ===== */
+.ty-name {
+  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  70% { transform: scale(1.05); opacity: 0.4; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+.ty-avatar {
+  width: clamp(64px, 8vw, 88px); height: clamp(64px, 8vw, 88px);
+  border-radius: 50%; background: var(--accent-dim);
+  border: 2px solid var(--accent-border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: clamp(1.5rem, 3vw, 2.2rem); font-weight: 800; color: var(--accent);
+  animation: pulse-ring 3s ease-in-out infinite;
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+<div class="deck" id="deck"></div>
+<div class="nav">
+  <button onclick="go(-1)" title="Previous (←)">&#9664;</button>
+  <button onclick="go(1)"  title="Next (→)">&#9654;</button>
+</div>
+<div class="progress" id="progress"></div>
+<div class="page-num" id="pageNum"></div>
+<div class="dot-nav" id="dotNav"></div>
+<div id="navTooltip"></div>
+<button class="help-btn" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
+
+<!-- Overview modal -->
+<div class="overview-modal" id="overviewModal" aria-hidden="true">
+  <div class="overview-header">
+    <div class="overview-title">All Slides — press O or Esc to close</div>
+    <button class="overview-close" id="overviewClose">Close</button>
+  </div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<!-- Keyboard shortcuts panel -->
+<div class="shortcuts-panel" id="shortcutsPanel">
+  <div class="shortcuts-title">Keyboard Shortcuts</div>
+  <div class="shortcut-row"><span class="shortcut-key">→ / Space</span><span class="shortcut-desc">Next slide</span></div>
+  <div class="shortcut-row"><span class="shortcut-key">←</span><span class="shortcut-desc">Previous slide</span></div>
+  <div class="shortcut-row"><span class="shortcut-key">O</span><span class="shortcut-desc">Open slide overview</span></div>
+  <div class="shortcut-row"><span class="shortcut-key">Home</span><span class="shortcut-desc">First slide</span></div>
+  <div class="shortcut-row"><span class="shortcut-key">End</span><span class="shortcut-desc">Last slide</span></div>
+  <div class="shortcut-row"><span class="shortcut-key">?</span><span class="shortcut-desc">Toggle this panel</span></div>
+  <div class="shortcut-row" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.07);">
+    <span style="font-size:0.72rem;color:var(--text-dim);">Click anywhere to close</span>
+  </div>
+</div>
+<div class="diagram-modal" id="diagramModal" aria-hidden="true">
+  <div class="diagram-modal-card">
+    <div class="diagram-modal-header">
+      <div class="diagram-modal-title" id="diagramModalTitle">Diagram</div>
+      <button class="diagram-modal-close" id="diagramModalClose" type="button">Close</button>
+    </div>
+    <div class="diagram-modal-body" id="diagramModalBody">
+      <div class="diagram-modal-viewport" id="diagramModalViewport">
+        <div class="diagram-modal-stage" id="diagramModalStage"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const slides = [
+
+  // ── Slide 1: Title ──────────────────────────────────────────────────
+  `<section class="slide" style="align-items: flex-start;">
+    <span class="tag" data-enter style="--i:0">Team Proposal · 2026</span>
+    <h1 data-enter style="--i:1">Why Spec-Driven<br><span class="hl">Development?</span></h1>
+    <div class="divider" data-enter style="--i:2"></div>
+    <p class="lead" data-enter style="--i:3">How writing specs <em>before</em> code makes AI work <em>for</em> us — not against us.</p>
+    <div style="margin-top: clamp(1.2rem, 2.5vh, 1.8rem); display: flex; align-items: center; gap: 0.8rem;" data-enter style="--i:4">
+      <div style="width: 36px; height: 36px; border-radius: 50%; background: var(--accent-dim); border: 1.5px solid var(--accent-border); display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 800; color: var(--accent); flex-shrink: 0;">RH</div>
+      <div>
+        <div style="font-size: clamp(0.82rem, 1.4vw, 0.95rem); font-weight: 700; color: var(--text);">Rom Harel</div>
+        <div style="font-size: clamp(0.68rem, 1.1vw, 0.75rem); color: var(--text-dim); margin-top: 1px;">Presented to the team</div>
+      </div>
+    </div>
+    <p style="margin-top: clamp(1rem, 2vh, 1.4rem); font-size: clamp(0.68rem, 1.1vw, 0.78rem); color: var(--text-dim); opacity: 0.4;" data-enter style="--i:5">← → to navigate &nbsp;·&nbsp; O for overview &nbsp;·&nbsp; ? for shortcuts</p>
+  </section>`,
+
+  // ── Slide 2: The Problem ─────────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">The Problem</span>
+    <h2 data-enter style="--i:1">AI is fast. But fast in the wrong direction.</h2>
+    <div class="cards cards-2" style="margin-top: 0;">
+      <div class="card card-red" data-enter style="--i:2">
+        <div class="card-icon">💬</div>
+        <div class="card-title">Vague prompts → vague code</div>
+        <div class="card-body">Without specs, AI guesses intent. It builds something — just not what you meant. Every. Single. Time.</div>
+      </div>
+      <div class="card card-red" data-enter style="--i:3">
+        <div class="card-icon">🔁</div>
+        <div class="card-title">Rework eats the time we saved</div>
+        <div class="card-body">AI speeds up typing, but if the requirements only live in someone's head, we ship the wrong thing faster.</div>
+      </div>
+      <div class="card card-red" data-enter style="--i:4">
+        <div class="card-icon">🧠</div>
+        <div class="card-title">Context lives in chat history</div>
+        <div class="card-body">Next session: the AI has forgotten everything. New team member: no idea what was decided or why.</div>
+      </div>
+      <div class="card card-red" data-enter style="--i:5">
+        <div class="card-icon">📊</div>
+        <div class="card-title">Productivity paradox</div>
+        <div class="card-body">Teams are individually faster, but lead time, deployment frequency, and rework rates haven't improved.</div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 3: What is SDD ─────────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">The Solution</span>
+    <h2 data-enter style="--i:1">Spec-Driven Development (SDD)</h2>
+    <div class="two-col-wide" style="margin-top:0; align-items: start;">
+      <div data-enter style="--i:2">
+        <p style="font-size: clamp(0.9rem, 1.6vw, 1.05rem); color: var(--text); line-height: 1.7; margin-bottom: 1rem;">
+          Write a lightweight <span class="hl">spec</span> before any code. Human and AI align on <em>what</em> gets built, <em>why</em>, and <em>how</em> — before the first line is written.
+        </p>
+        <p style="font-size: clamp(0.82rem, 1.4vw, 0.95rem); color: var(--text-dim); line-height: 1.7; margin-bottom: 1rem;">
+          The spec lives in your repo. It's version-controlled, readable by AI and humans alike. It's not a ticket or a doc nobody reads — it's the <em>source of truth</em>.
+        </p>
+        <p style="font-size: clamp(0.82rem, 1.4vw, 0.95rem); color: var(--text-dim); line-height: 1.7;">
+          Think of it as:<br>
+          <span class="hl">spec = requirements + design + tasks</span><br>
+          all in one place, before coding starts.
+        </p>
+      </div>
+      <div data-enter style="--i:3">
+        <div class="ide-window">
+          <div class="ide-titlebar">
+            <div class="ide-dot" style="background:#f85149;"></div>
+            <div class="ide-dot" style="background:#d29922;"></div>
+            <div class="ide-dot" style="background:#3fb950;"></div>
+            <div class="ide-path">EXPLORER — openspec/changes/</div>
+          </div>
+          <div style="padding: clamp(0.5rem,1.2vh,0.8rem) 0; font-family:'JetBrains Mono',monospace; font-size:clamp(0.62rem,1.05vw,0.74rem);">
+            <!-- root folder -->
+            <div style="display:flex;align-items:center;gap:6px;padding:3px 12px;color:#79c0ff;">
+              <span style="color:#d29922;font-size:0.85em;">▼</span>
+              <span style="font-size:1em;">📁</span>
+              <span style="font-weight:600;">dark-mode</span>
+              <span style="color:#3d4654;margin-left:4px;font-style:italic;font-size:0.9em;"># each feature = one folder</span>
+            </div>
+            <!-- proposal.md -->
+            <div style="display:flex;align-items:center;gap:6px;padding:3px 12px 3px 28px;color:#e6edf3;border-left:none;">
+              <span style="color:#3d4654;">├──</span>
+              <span style="font-size:1em;">📄</span>
+              <span style="color:#e6edf3;">proposal.md</span>
+              <span style="color:#3d4654;margin-left:4px;font-style:italic;font-size:0.9em;"># why we're doing this</span>
+            </div>
+            <!-- specs/ -->
+            <div style="display:flex;align-items:center;gap:6px;padding:3px 12px 3px 28px;color:#e6edf3;">
+              <span style="color:#3d4654;">├──</span>
+              <span style="font-size:1em;">📁</span>
+              <span style="color:#79c0ff;">specs/</span>
+              <span style="color:#3d4654;margin-left:4px;font-style:italic;font-size:0.9em;"># requirements + scenarios</span>
+            </div>
+            <!-- design.md -->
+            <div style="display:flex;align-items:center;gap:6px;padding:3px 12px 3px 28px;color:#e6edf3;">
+              <span style="color:#3d4654;">├──</span>
+              <span style="font-size:1em;">📄</span>
+              <span style="color:#e6edf3;">design.md</span>
+              <span style="color:#3d4654;margin-left:4px;font-style:italic;font-size:0.9em;"># technical approach</span>
+            </div>
+            <!-- tasks.md -->
+            <div style="display:flex;align-items:center;gap:6px;padding:3px 12px 3px 28px;color:#e6edf3;">
+              <span style="color:#3d4654;">└──</span>
+              <span style="font-size:1em;">✅</span>
+              <span style="color:#76b900;font-weight:600;">tasks.md</span>
+              <span style="color:#3d4654;margin-left:4px;font-style:italic;font-size:0.9em;"># implementation checklist</span>
+            </div>
+          </div>
+        </div>
+        <div class="card card-accent" style="margin-top: 0.8rem;">
+          <div class="card-body" style="font-size: clamp(0.78rem, 1.3vw, 0.88rem);">
+            → fluid not rigid &nbsp;·&nbsp; iterative not waterfall<br>
+            → easy not complex &nbsp;·&nbsp; works in brownfield
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 4: Before vs After ─────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Before vs After</span>
+    <h2 data-enter style="--i:1">How our workflow changes</h2>
+    <div class="two-col" style="margin-top: 0;">
+      <div data-enter style="--i:2">
+        <div class="card" style="border-color: rgba(248,81,73,0.3); background: rgba(248,81,73,0.05); margin-bottom: 0.7rem;">
+          <div class="card-title" style="color: var(--red); margin-bottom: 0.6rem;">❌ Without SDD</div>
+        </div>
+        <ul class="check-list x-list">
+          <li>Prompt AI, get code, realize it's wrong</li>
+          <li>Requirements in someone's head or Slack chat</li>
+          <li>New dev spends days understanding intent</li>
+          <li>AI forgets context every new session</li>
+          <li>Hard to review "did we build what we meant?"</li>
+        </ul>
+      </div>
+      <div data-enter style="--i:3">
+        <div class="card card-accent" style="margin-bottom: 0.7rem;">
+          <div class="card-title" style="color: var(--accent); margin-bottom: 0.6rem;">✅ With SDD</div>
+        </div>
+        <ul class="check-list">
+          <li>Propose → align → then code (5-15 min cycle)</li>
+          <li>Specs live in the repo, versioned alongside code</li>
+          <li>New dev reads spec folder, onboards in minutes</li>
+          <li>AI reads the spec each session — never forgets</li>
+          <li>Review spec vs. implementation, not vibes</li>
+        </ul>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 5: Benefits ────────────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Benefits</span>
+    <h2 data-enter style="--i:1">What the team gains</h2>
+    <div class="cards cards-3">
+      <div class="card" data-enter style="--i:2">
+        <div class="card-icon">⚡</div>
+        <div class="card-title">Faster feedback loops</div>
+        <div class="card-body">Spec is wrong? Update and regenerate. The entire iteration cycle takes an afternoon, not a sprint.</div>
+      </div>
+      <div class="card" data-enter style="--i:3">
+        <div class="card-icon">🎯</div>
+        <div class="card-title">AI stays on track</div>
+        <div class="card-body">AI reads structured specs, not vague prompts. Measurable gains in functional correctness and code quality.</div>
+      </div>
+      <div class="card" data-enter style="--i:4">
+        <div class="card-icon">🤝</div>
+        <div class="card-title">Better collaboration</div>
+        <div class="card-body">Multi-person projects benefit most. Everyone sees the same spec. No more "I thought we agreed on..."</div>
+      </div>
+      <div class="card" data-enter style="--i:5">
+        <div class="card-icon">📚</div>
+        <div class="card-title">Living documentation</div>
+        <div class="card-body">Archived specs = a decision log. Six months later, you know exactly why something was built a certain way.</div>
+      </div>
+      <div class="card" data-enter style="--i:6">
+        <div class="card-icon">🏗️</div>
+        <div class="card-title">Architectural conformance</div>
+        <div class="card-body">Specs operate at the system level. They catch entire classes of defects that unit tests structurally cannot.</div>
+      </div>
+      <div class="card" data-enter style="--i:7">
+        <div class="card-icon">🔍</div>
+        <div class="card-title">Auditable decisions</div>
+        <div class="card-body">Every feature has a proposal with a "why." Code reviews check implementation against spec, not against gut.</div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 6: The Workflow ────────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Workflow</span>
+    <h2 data-enter style="--i:1">Three steps, every feature</h2>
+    <div data-enter style="--i:2">
+      <div data-diagram-title="SDD Workflow">
+        <pre class="mermaid">
+flowchart LR
+  A([💡 Propose]) --> B([📋 Spec & Design])
+  B --> C([⚙️ Implement])
+  C --> D([📦 Archive])
+  D -->|next feature| A
+
+  style A fill:#1c2128,stroke:#76b900,color:#e6edf3
+  style B fill:#1c2128,stroke:#76b900,color:#e6edf3
+  style C fill:#1c2128,stroke:#76b900,color:#e6edf3
+  style D fill:#1c2128,stroke:#76b900,color:#e6edf3
+        </pre>
+      </div>
+    </div>
+    <div class="cards cards-4" style="margin-top: clamp(0.8rem, 2vh, 1.2rem);" data-enter style="--i:3">
+      <div class="card">
+        <div class="card-title">1 · Propose</div>
+        <div class="card-body">Describe the idea. AI creates a <code style="color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.9em;">proposal.md</code> + feature folder.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">2 · Spec & Design</div>
+        <div class="card-body">AI drafts requirements, scenarios, and a technical design. You review and refine.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">3 · Implement</div>
+        <div class="card-body">AI works through the task checklist. No ambiguity — the spec is right there.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">4 · Archive</div>
+        <div class="card-body">Done. Specs archived with a timestamp. Searchable forever. Context always available.</div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 7: OpenSpec ─────────────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">The Tool</span>
+    <h2 data-enter style="--i:1">OpenSpec — the practical way to start</h2>
+    <div class="two-col-wide" style="align-items: start;">
+      <div data-enter style="--i:2">
+        <div style="display: flex; gap: 0.8rem; margin-bottom: 1rem; flex-wrap: wrap;">
+          <div class="card" style="flex: 1; min-width: 100px; text-align: center;">
+            <div class="stat-num" data-count="46.8" data-suffix="k" data-delay="150">0k</div>
+            <div class="stat-label">GitHub Stars</div>
+          </div>
+          <div class="card" style="flex: 1; min-width: 100px; text-align: center;">
+            <div class="stat-num" data-count="3.3" data-suffix="k" data-delay="300">0k</div>
+            <div class="stat-label">Forks</div>
+          </div>
+          <div class="card" style="flex: 1; min-width: 100px; text-align: center;">
+            <div class="stat-num" data-count="25" data-suffix="+" data-delay="450">0+</div>
+            <div class="stat-label">AI tools supported</div>
+          </div>
+        </div>
+        <ul class="check-list">
+          <li>Works with Claude, Cursor, Copilot, and more</li>
+          <li>One <code style="color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.9em;">npm install -g @fission-ai/openspec</code> to start</li>
+          <li>No new IDE — works with tools you already use</li>
+          <li>MIT license — fully open source</li>
+        </ul>
+      </div>
+      <div data-enter style="--i:3">
+        <div class="ide-window">
+          <div class="ide-titlebar">
+            <div class="ide-dot" style="background:#f85149;"></div>
+            <div class="ide-dot" style="background:#d29922;"></div>
+            <div class="ide-dot" style="background:#3fb950;"></div>
+            <div class="ide-path" style="color:#4a5568;">bash — openspec</div>
+          </div>
+          <div style="padding: clamp(0.5rem,1.2vh,0.9rem) clamp(0.6rem,1.2vw,0.9rem); display:flex; flex-direction:column; gap:2px;">
+            <div style="font-family:'JetBrains Mono',monospace; font-size:clamp(0.6rem,1vw,0.72rem); line-height:1.7;">
+              <div style="color:#3d4654;"># Install once</div>
+              <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">npm install -g @fission-ai/openspec</span></div>
+              <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">openspec init</span></div>
+              <div style="height:0.5em;"></div>
+              <div style="color:#3d4654;"># Propose a new feature</div>
+              <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/opsx:propose add-dark-mode</span></div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> proposal.md created</div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> specs/ generated</div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> design.md ready</div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> tasks.md ready</div>
+              <div style="height:0.5em;"></div>
+              <div style="color:#3d4654;"># Let the AI implement it</div>
+              <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/opsx:apply</span></div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> 1.1 Add theme context provider</div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> 1.2 Create toggle component</div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> 2.1 Add CSS variables</div>
+              <div style="color:#8b949e;"><span style="color:#3fb950;">✓</span> 2.2 Wire up localStorage</div>
+              <div style="height:0.3em;"></div>
+              <div style="color:#e6edf3; font-weight:600;"><span style="color:#3fb950;">✓</span> All tasks complete!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 8a: Live Example — Step 1 ─────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Live Example</span>
+    <h2 data-enter style="--i:1">Feature: "Add user notification settings"</h2>
+    <div class="two-col" style="align-items: start; gap: clamp(1rem, 3vw, 2rem);">
+      <div data-enter style="--i:2">
+        <div class="card" style="margin-bottom: 0.7rem;">
+          <div class="card-title" style="color: var(--accent); margin-bottom: 0.5rem;">Step 1 — Propose</div>
+          <div class="code-block" style="background: var(--bg); border: none; padding: 0;">
+<span class="cmd">/opsx:propose user-notification-settings</span>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom: 0.7rem;">
+          <div class="card-title" style="color: var(--accent); margin-bottom: 0.5rem;">Step 2 — Review the spec (AI drafted it)</div>
+          <div class="card-body">Read <code style="color: var(--accent); font-family: 'JetBrains Mono', monospace;">proposal.md</code>, tweak wording, confirm the task list. Takes ~5 min.</div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="color: var(--accent); margin-bottom: 0.5rem;">Step 3 — Implement</div>
+          <div class="code-block" style="background: var(--bg); border: none; padding: 0;">
+<span class="cmd">/opsx:apply</span>
+<span class="ok">✓</span> 1.1 Add DB migration
+<span class="ok">✓</span> 1.2 Create settings API
+<span class="ok">✓</span> 1.3 Build toggle UI
+<span class="ok">✓</span> 1.4 Write unit tests
+          </div>
+        </div>
+      </div>
+      <div data-enter style="--i:3">
+        <div class="ide-window">
+          <!-- title bar -->
+          <div class="ide-titlebar">
+            <div class="ide-dot" style="background:#f85149;"></div>
+            <div class="ide-dot" style="background:#d29922;"></div>
+            <div class="ide-dot" style="background:#3fb950;"></div>
+            <div class="ide-path">openspec/changes/user-notification-settings/</div>
+          </div>
+          <!-- tabs -->
+          <div class="ide-tabs">
+            <div class="ide-tab active" onclick="ideTab(this,'ide-proposal')">
+              <span class="tab-dot"></span>proposal.md
+            </div>
+            <div class="ide-tab" onclick="ideTab(this,'ide-specs')">
+              <span class="tab-dot"></span>specs/requirements.md
+            </div>
+            <div class="ide-tab" onclick="ideTab(this,'ide-tasks')">
+              <span class="tab-dot"></span>tasks.md
+            </div>
+          </div>
+          <!-- proposal.md -->
+          <div class="ide-content active" id="ide-proposal">
+            <div class="ide-line"><span class="ide-lnum">1</span><span class="ide-code"><span class="t-h2">## Why</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">2</span><span class="ide-code">Users have no control over which emails</span></div>
+            <div class="ide-line"><span class="ide-lnum">3</span><span class="ide-code">they receive. Support tickets <span class="t-num">up 12% MoM</span>.</span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">4</span><span class="ide-code"><span class="t-h2">## What we're building</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">5</span><span class="ide-code">New <span class="t-path">/settings/notifications</span> page</span></div>
+            <div class="ide-line"><span class="ide-lnum">6</span><span class="ide-code">with per-category email toggles:</span></div>
+            <div class="ide-line"><span class="ide-lnum">7</span><span class="ide-code"><span class="t-dim">  -</span> <span class="t-str">marketing</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">8</span><span class="ide-code"><span class="t-dim">  -</span> <span class="t-str">product updates</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">9</span><span class="ide-code"><span class="t-dim">  -</span> <span class="t-str">alerts</span></span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">10</span><span class="ide-code"><span class="t-h2">## Why now</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">11</span><span class="ide-code">Unsubscribe complaints are the <span class="t-num">#1</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">12</span><span class="ide-code">support ticket category this quarter.</span></div>
+          </div>
+          <!-- specs/requirements.md -->
+          <div class="ide-content" id="ide-specs">
+            <div class="ide-line"><span class="ide-lnum">1</span><span class="ide-code"><span class="t-h2">## Requirements</span></span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">2</span><span class="ide-code"><span class="t-check">✓</span> User can toggle each category on/off</span></div>
+            <div class="ide-line"><span class="ide-lnum">3</span><span class="ide-code"><span class="t-check">✓</span> Preference persists across sessions</span></div>
+            <div class="ide-line"><span class="ide-lnum">4</span><span class="ide-code"><span class="t-check">✓</span> Default: all enabled for existing users</span></div>
+            <div class="ide-line"><span class="ide-lnum">5</span><span class="ide-code"><span class="t-check">✓</span> Change takes effect within 5 minutes</span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">6</span><span class="ide-code"><span class="t-h2">## Out of scope</span></span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">7</span><span class="ide-code"><span class="t-cross">✗</span> Push / SMS notifications</span></div>
+            <div class="ide-line"><span class="ide-lnum">8</span><span class="ide-code"><span class="t-cross">✗</span> Per-email-thread unsubscribe</span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">9</span><span class="ide-code"><span class="t-h2">## Edge cases</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">10</span><span class="ide-code"><span class="t-dim">-</span> New users inherit default prefs</span></div>
+            <div class="ide-line"><span class="ide-lnum">11</span><span class="ide-code"><span class="t-dim">-</span> SSO users: prefs tied to email, not SSO id</span></div>
+          </div>
+          <!-- tasks.md -->
+          <div class="ide-content" id="ide-tasks">
+            <div class="ide-line"><span class="ide-lnum">1</span><span class="ide-code"><span class="t-h2">## Implementation tasks</span></span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">2</span><span class="ide-code"><span class="t-h3">### Backend</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">3</span><span class="ide-code"><span class="t-num">1.1</span> DB migration: <span class="t-path">user_notification_prefs</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">4</span><span class="ide-code"><span class="t-num">1.2</span> <span class="t-path">GET /api/notifications/prefs</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">5</span><span class="ide-code"><span class="t-num">1.3</span> <span class="t-path">PATCH /api/notifications/prefs</span></span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">6</span><span class="ide-code"><span class="t-h3">### Frontend</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">7</span><span class="ide-code"><span class="t-num">2.1</span> React toggle component</span></div>
+            <div class="ide-line"><span class="ide-lnum">8</span><span class="ide-code"><span class="t-num">2.2</span> Wire to settings page</span></div>
+            <div class="ide-blank"></div>
+            <div class="ide-line"><span class="ide-lnum">9</span><span class="ide-code"><span class="t-h3">### Testing</span></span></div>
+            <div class="ide-line"><span class="ide-lnum">10</span><span class="ide-code"><span class="t-num">3.1</span> Unit tests — pref service</span></div>
+            <div class="ide-line"><span class="ide-lnum">11</span><span class="ide-code"><span class="t-num">3.2</span> Integration test — toggle flow</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 8b: Live Example — Result ──────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Live Example — Result</span>
+    <h2 data-enter style="--i:1">What actually changed for the team</h2>
+    <div class="cards cards-3" style="margin-bottom: clamp(0.8rem, 2vh, 1.2rem);">
+      <div class="card" data-enter style="--i:2">
+        <div class="card-icon">⏱️</div>
+        <div class="card-title">~15 min to full spec</div>
+        <div class="card-body">One command. AI drafts proposal, requirements, design, and task list. You review and adjust — you don't write from scratch.</div>
+      </div>
+      <div class="card" data-enter style="--i:3">
+        <div class="card-icon">🔎</div>
+        <div class="card-title">Review is concrete</div>
+        <div class="card-body">Instead of "does this look right?" the PR review checks: did the implementation match <code style="color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.9em;">tasks.md</code>? Objective, not vibes.</div>
+      </div>
+      <div class="card" data-enter style="--i:4">
+        <div class="card-icon">📁</div>
+        <div class="card-title">Everything archived</div>
+        <div class="card-body">After merge, <code style="color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.9em;">/opsx:archive</code> timestamps and stores the spec. Six months later: full context, zero guessing.</div>
+      </div>
+    </div>
+    <div class="card card-accent" data-enter style="--i:5" style="padding: clamp(0.6rem, 1.5vh, 1rem) clamp(0.8rem, 2vw, 1.2rem);">
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; text-align: center;">
+        <div>
+          <div style="font-size: clamp(1.4rem, 2.5vw, 1.8rem); font-weight: 800; color: var(--accent);" data-count="15" data-suffix=" min" data-delay="200">0 min</div>
+          <div style="font-size: clamp(0.68rem, 1.1vw, 0.78rem); color: var(--text-dim); margin-top: 0.2rem;">spec created</div>
+        </div>
+        <div>
+          <div style="font-size: clamp(1.4rem, 2.5vw, 1.8rem); font-weight: 800; color: var(--accent);" data-count="0" data-suffix=" surprises" data-delay="400">0 surprises</div>
+          <div style="font-size: clamp(0.68rem, 1.1vw, 0.78rem); color: var(--text-dim); margin-top: 0.2rem;">in code review</div>
+        </div>
+        <div>
+          <div style="font-size: clamp(1.4rem, 2.5vw, 1.8rem); font-weight: 800; color: var(--accent);">forever</div>
+          <div style="font-size: clamp(0.68rem, 1.1vw, 0.78rem); color: var(--text-dim); margin-top: 0.2rem;">searchable context</div>
+        </div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 8: Objections ──────────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Common Questions</span>
+    <h2 data-enter style="--i:1">"But we're already moving fast…"</h2>
+    <div class="cards cards-2">
+      <div class="card card-orange" data-enter style="--i:2">
+        <div class="card-title">❓ "Writing specs slows us down"</div>
+        <div class="card-body" style="margin-top: 0.5rem;">A spec takes 10–20 minutes. Reworking a feature because requirements were unclear takes days. The math is clear.</div>
+      </div>
+      <div class="card card-orange" data-enter style="--i:3">
+        <div class="card-title">❓ "We use Jira / Confluence already"</div>
+        <div class="card-body" style="margin-top: 0.5rem;">Those are for project tracking. SDD specs live next to the code, are machine-readable by AI, and versioned with git. Different purpose.</div>
+      </div>
+      <div class="card card-orange" data-enter style="--i:4">
+        <div class="card-title">❓ "It's too rigid / feels like waterfall"</div>
+        <div class="card-body" style="margin-top: 0.5rem;">OpenSpec is explicitly designed to be fluid. Update specs anytime, iterate freely. No phase gates. Built for brownfield projects.</div>
+      </div>
+      <div class="card card-orange" data-enter style="--i:5">
+        <div class="card-title">❓ "What if requirements change?"</div>
+        <div class="card-body" style="margin-top: 0.5rem;">Update the spec, regenerate. The spec is the source of truth — not a locked document. Change it like you'd change code.</div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Slide 9: Call to Action ──────────────────────────────────────────
+  `<section class="slide" style="align-items: flex-start;">
+    <span class="tag" data-enter style="--i:0">Next Steps</span>
+    <h2 data-enter style="--i:1">Let's try it on one real feature</h2>
+    <div class="two-col" style="align-items: start; margin-top: 0;">
+      <div data-enter style="--i:2">
+        <p style="margin-bottom: clamp(0.8rem, 2vh, 1.2rem);">Pick a small upcoming feature. Write the spec first with OpenSpec. Compare the experience to how we build today.</p>
+        <ul class="check-list">
+          <li>One feature. One team member. One week.</li>
+          <li>Measure: rework rate, review clarity, AI output quality</li>
+          <li>Share results with the team</li>
+          <li>Decide together whether to adopt more broadly</li>
+        </ul>
+      </div>
+      <div data-enter style="--i:3">
+        <div class="card card-accent">
+          <div class="card-title" style="margin-bottom: 0.7rem; font-size: clamp(0.85rem, 1.5vw, 1rem);">Resources</div>
+          <ul class="check-list" style="gap: 0.5rem;">
+            <li style="font-size: clamp(0.75rem, 1.3vw, 0.85rem);">github.com/Fission-AI/OpenSpec</li>
+            <li style="font-size: clamp(0.75rem, 1.3vw, 0.85rem);">46.8k stars — the most loved spec framework</li>
+            <li style="font-size: clamp(0.75rem, 1.3vw, 0.85rem);">Works with Claude Code, Cursor, and 25+ tools</li>
+            <li style="font-size: clamp(0.75rem, 1.3vw, 0.85rem);">Free and open source (MIT)</li>
+          </ul>
+        </div>
+        <div style="margin-top: 0.8rem; padding: clamp(0.6rem, 1.5vh, 1rem); border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 8px 8px 0;">
+          <div style="font-size: clamp(0.75rem, 1.3vw, 0.85rem); color: var(--text-dim); font-style: italic; line-height: 1.6;">"AI coding without specs means vague prompts and unpredictable results. SDD brings predictability without the ceremony."</div>
+          <div style="font-size: clamp(0.68rem, 1.1vw, 0.78rem); color: var(--accent); margin-top: 0.4rem;">— OpenSpec README</div>
+        </div>
+      </div>
+    </div>
+  </section>`,
+
+  // ── Final Slide: Thank You ────────────────────────────────────────────
+  `<section class="slide" style="align-items: center; justify-content: center; text-align: center;">
+    <div style="display: flex; flex-direction: column; align-items: center; gap: clamp(0.8rem, 2vh, 1.2rem);">
+      <div class="ty-avatar" data-enter style="--i:0">RH</div>
+      <div data-enter style="--i:1">
+        <div class="ty-name">Rom Harel</div>
+        <div style="font-size: clamp(0.7rem, 1.2vw, 0.82rem); color: var(--text-dim); margin-top: 4px;">romh@nvidia.com</div>
+      </div>
+      <h1 data-enter style="--i:2" style="font-size: clamp(2.4rem, 6vw, 4rem); margin: 0;">Thank <span class="hl">You</span></h1>
+      <div class="divider" data-enter style="--i:3" style="margin: 0 auto;"></div>
+      <p data-enter style="--i:4" style="max-width: 480px; text-align: center; font-size: clamp(0.88rem, 1.5vw, 1rem);">
+        Let's try it on one feature — and see the difference ourselves.
+      </p>
+      <div style="display: flex; gap: 0.8rem; flex-wrap: wrap; justify-content: center;" data-enter style="--i:5">
+        <div class="card card-accent" style="padding: 0.6rem 1.2rem; text-align: center; cursor: pointer;"
+             onclick="window.open('https://github.com/Fission-AI/OpenSpec','_blank')">
+          <div style="font-size: clamp(0.78rem, 1.3vw, 0.88rem); font-weight: 600; color: var(--accent);">⭐ github.com/Fission-AI/OpenSpec</div>
+          <div style="font-size: clamp(0.65rem, 1vw, 0.72rem); color: var(--text-dim); margin-top: 2px;">46.8k stars · MIT · free</div>
+        </div>
+      </div>
+      <div data-enter style="--i:6" style="margin-top: 0.4rem;">
+        <div style="font-size: clamp(0.65rem, 1.1vw, 0.75rem); color: var(--text-dim); opacity: 0.4;">Press ← to go back &nbsp;·&nbsp; O for slide overview</div>
+      </div>
+    </div>
+  </section>`,
+
+];
+
+const DIAGRAM_EXPAND_LABEL = 'Expand';
+const DIAGRAM_CLOSE_LABEL = 'Close';
+
+let cur = 0;
+const $ = id => document.getElementById(id);
+const deck = $('deck'), diagramModal = $('diagramModal'), diagramModalTitle = $('diagramModalTitle');
+const diagramModalStage = $('diagramModalStage'), diagramModalBody = $('diagramModalBody');
+const diagramModalViewport = $('diagramModalViewport'), diagramModalClose = $('diagramModalClose');
+const counterMap = new Map();
+slides.forEach((html, i) => {
+  const w = document.createElement('div'); w.innerHTML = html;
+  const el = w.firstElementChild; if (el && !el.id) el.id = 'slide-' + i;
+  deck.appendChild(el);
+  registerCounters(el);
+});
+let all = deck.querySelectorAll('.slide');
+
+function slideIndexFromHash(h = window.location.hash) {
+  const r = String(h || '').trim().replace(/^#/, ''); if (!r) return null;
+  const p = Number.parseInt(r, 10); if (!Number.isFinite(p)) return null;
+  return Math.max(0, Math.min(p - 1, all.length - 1));
+}
+function syncCurrentHash() {
+  const t = `#${cur + 1}`; if (window.location.hash === t) return;
+  try { const u = new URL(window.location.href); u.hash = `${cur + 1}`; history.replaceState(null, '', u.toString()); }
+  catch (_) { window.location.hash = t; }
+}
+diagramModalClose.textContent = DIAGRAM_CLOSE_LABEL;
+function diagramTitleFor(node) {
+  if (node.dataset.diagramTitle) return node.dataset.diagramTitle;
+  const tp = node.closest('[data-diagram-title]');
+  if (tp && tp.dataset.diagramTitle) return tp.dataset.diagramTitle;
+  const h = node.closest('.slide')?.querySelector('h1, h2, h3, h4');
+  return h ? h.textContent.trim() : DIAGRAM_EXPAND_LABEL;
+}
+function openDiagramModal(source) {
+  const svg = source.querySelector('svg'); if (!svg) return;
+  const c = svg.cloneNode(true); c.removeAttribute('width'); c.removeAttribute('height');
+  c.classList.add('diagram-modal-svg'); diagramModalStage.replaceChildren(c);
+  initializeDiagramViewport(c);
+  diagramModalTitle.textContent = diagramTitleFor(source);
+  diagramModal.classList.add('active'); diagramModal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('modal-open');
+}
+function closeDiagramModal() {
+  diagramModal.classList.remove('active'); diagramModal.setAttribute('aria-hidden', 'true');
+  diagramModalStage.innerHTML = ''; diagramModalBody.classList.remove('is-panning');
+  document.body.classList.remove('modal-open'); resetDiagramViewport();
+}
+const diagramView = { scale: 1, min: 0.15, max: 6, baseWidth: 0, baseHeight: 0, translateX: 0, translateY: 0, svg: null };
+const diagramPan = { active: false, pointerId: null, startX: 0, startY: 0, startTranslateX: 0, startTranslateY: 0 };
+function clampDiagramTranslation() {
+  if (!diagramView.svg) return;
+  const vw = diagramModalViewport.clientWidth, vh = diagramModalViewport.clientHeight;
+  const sw = diagramView.baseWidth * diagramView.scale, sh = diagramView.baseHeight * diagramView.scale;
+  if (sw <= vw) { diagramView.translateX = (vw - sw) / 2; }
+  else { diagramView.translateX = Math.min(0, Math.max(vw - sw, diagramView.translateX)); }
+  if (sh <= vh) { diagramView.translateY = (vh - sh) / 2; }
+  else { diagramView.translateY = Math.min(0, Math.max(vh - sh, diagramView.translateY)); }
+}
+function renderDiagramViewport() {
+  if (!diagramView.svg) return;
+  clampDiagramTranslation();
+  diagramModalStage.style.transform = `translate(${diagramView.translateX}px, ${diagramView.translateY}px)`;
+  diagramView.svg.style.width = `${diagramView.baseWidth * diagramView.scale}px`;
+  diagramView.svg.style.height = `${diagramView.baseHeight * diagramView.scale}px`;
+}
+function updateDiagramZoom(nextScale, ax = null, ay = null) {
+  if (!diagramView.svg || !diagramView.baseWidth || !diagramView.baseHeight) return;
+  const cs = Math.min(diagramView.max, Math.max(diagramView.min, nextScale));
+  const ps = diagramView.scale; if (Math.abs(cs - ps) < 0.001) return;
+  const rect = diagramModalViewport.getBoundingClientRect();
+  const lx = (ax === null ? rect.left + rect.width / 2 : ax) - rect.left;
+  const ly = (ay === null ? rect.top + rect.height / 2 : ay) - rect.top;
+  diagramView.scale = cs;
+  diagramView.translateX = lx - ((lx - diagramView.translateX) / ps) * cs;
+  diagramView.translateY = ly - ((ly - diagramView.translateY) / ps) * cs;
+  renderDiagramViewport();
+}
+function resetDiagramViewport() {
+  Object.assign(diagramView, { scale: 1, baseWidth: 0, baseHeight: 0, translateX: 0, translateY: 0, svg: null });
+  diagramPan.active = false; diagramPan.pointerId = null;
+}
+function initializeDiagramViewport(svg) {
+  diagramView.svg = svg; svg.style.maxWidth = 'none'; svg.style.height = 'auto';
+  requestAnimationFrame(() => {
+    if (!diagramView.svg) return;
+    const vpW = Math.max(320, diagramModalViewport.clientWidth - 24);
+    const vpH = Math.max(240, diagramModalViewport.clientHeight - 24);
+    const box = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal : null;
+    let ratio = 0.4;
+    if (box && box.width && box.height) { ratio = box.height / box.width; }
+    else { const rect = svg.getBoundingClientRect(); if (rect.width > 0 && rect.height > 0) ratio = rect.height / rect.width; }
+    let fitW = vpW, fitH = vpW * ratio;
+    if (fitH > vpH) { fitH = vpH; fitW = vpH / ratio; }
+    diagramView.baseWidth = fitW; diagramView.baseHeight = fitH; diagramView.scale = 1;
+    svg.style.width = `${fitW}px`; svg.style.height = `${fitH}px`;
+    diagramView.translateX = 0; diagramView.translateY = 0; renderDiagramViewport();
+  });
+}
+function enhanceMermaidDiagrams(root = document) {
+  root.querySelectorAll('.mermaid').forEach(node => {
+    if (node.dataset.diagramEnhanced === '1') return;
+    if (node.matches('[data-diagram-static]') || node.closest('[data-diagram-static]')) return;
+    node.dataset.diagramEnhanced = '1';
+    const shell = document.createElement('div');
+    shell.className = 'diagram-shell diagram-expandable'; shell.tabIndex = 0;
+    shell.setAttribute('role', 'button'); shell.setAttribute('aria-label', DIAGRAM_EXPAND_LABEL);
+    node.parentNode.insertBefore(shell, node); shell.appendChild(node);
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'diagram-expand-btn'; btn.textContent = DIAGRAM_EXPAND_LABEL;
+    btn.addEventListener('click', e => { e.stopPropagation(); openDiagramModal(node); });
+    shell.appendChild(btn);
+    shell.addEventListener('click', () => openDiagramModal(node));
+    shell.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDiagramModal(node); } });
+  });
+}
+// ── Slide metadata for dot nav + overview ───────────────────────────
+const slideMeta = [
+  { tag: 'Intro',        title: 'Why Spec-Driven Dev?' },
+  { tag: 'Problem',      title: 'AI is fast in the wrong direction' },
+  { tag: 'Solution',     title: 'What is SDD?' },
+  { tag: 'Comparison',   title: 'Before vs After' },
+  { tag: 'Benefits',     title: 'What the team gains' },
+  { tag: 'Workflow',     title: 'Three steps, every feature' },
+  { tag: 'Tool',         title: 'OpenSpec' },
+  { tag: 'Live Example', title: 'Notification settings walkthrough' },
+  { tag: 'Result',       title: 'What changed for the team' },
+  { tag: 'Q&A',          title: 'Common questions' },
+  { tag: 'Next Steps',   title: "Let's try it on one feature" },
+  { tag: 'Thank You',    title: 'Thank You' },
+];
+
+// ── Build dot navigation ─────────────────────────────────────────────
+const dotNav = document.getElementById('dotNav');
+const navTooltip = document.getElementById('navTooltip');
+let tooltipTimer = null;
+
+slideMeta.forEach((m, i) => {
+  const d = document.createElement('div');
+  d.className = 'dot' + (i === 0 ? ' active' : '');
+  d.setAttribute('role', 'button');
+  d.setAttribute('aria-label', m.title);
+  d.addEventListener('click', () => show(i));
+  d.addEventListener('mouseenter', () => {
+    clearTimeout(tooltipTimer);
+    const rect = d.getBoundingClientRect();
+    navTooltip.textContent = m.tag + ': ' + m.title;
+    navTooltip.style.left = (rect.left + rect.width / 2) + 'px';
+    navTooltip.style.top  = (rect.top - 12) + 'px';
+    navTooltip.style.transform = 'translateX(-50%) translateY(-100%)';
+    navTooltip.style.opacity = '1';
+  });
+  d.addEventListener('mouseleave', () => {
+    tooltipTimer = setTimeout(() => { navTooltip.style.opacity = '0'; }, 80);
+  });
+  dotNav.appendChild(d);
+});
+
+function updateDots(n) {
+  dotNav.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === n));
+}
+
+// ── Build overview grid ──────────────────────────────────────────────
+const overviewModal = document.getElementById('overviewModal');
+const overviewGrid  = document.getElementById('overviewGrid');
+const overviewClose = document.getElementById('overviewClose');
+
+function buildOverview() {
+  overviewGrid.innerHTML = '';
+  slideMeta.forEach((m, i) => {
+    const t = document.createElement('div');
+    t.className = 'overview-thumb' + (i === cur ? ' active-thumb' : '');
+    t.innerHTML = `
+      <div class="ov-num">#\${i + 1}</div>
+      <div class="ov-tag">\${m.tag}</div>
+      <div class="ov-title">\${m.title}</div>`;
+    t.addEventListener('click', () => { show(i); closeOverview(); });
+    overviewGrid.appendChild(t);
+  });
+}
+
+function openOverview() {
+  buildOverview();
+  overviewModal.classList.add('active');
+  overviewModal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('modal-open');
+}
+function closeOverview() {
+  overviewModal.classList.remove('active');
+  overviewModal.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('modal-open');
+}
+overviewClose.addEventListener('click', closeOverview);
+overviewModal.addEventListener('click', e => { if (e.target === overviewModal) closeOverview(); });
+
+// ── Shortcuts panel ──────────────────────────────────────────────────
+const shortcutsPanel = document.getElementById('shortcutsPanel');
+const helpBtn        = document.getElementById('helpBtn');
+let shortcutsOpen = false;
+
+function toggleShortcuts() {
+  shortcutsOpen = !shortcutsOpen;
+  shortcutsPanel.classList.toggle('active', shortcutsOpen);
+}
+helpBtn.addEventListener('click', e => { e.stopPropagation(); toggleShortcuts(); });
+document.addEventListener('click', e => {
+  if (shortcutsOpen && !shortcutsPanel.contains(e.target)) { shortcutsOpen = false; shortcutsPanel.classList.remove('active'); }
+});
+
+// ── Animated stat counters ───────────────────────────────────────────
+function registerCounters(slideEl) {
+  slideEl.querySelectorAll('[data-count]').forEach(el => {
+    const raw = el.dataset.count;
+    const suffix = el.dataset.suffix || '';
+    const target = parseFloat(raw);
+    counterMap.set(el, { target, suffix, done: false });
+  });
+}
+
+function runCounters(slideEl) {
+  slideEl.querySelectorAll('[data-count]').forEach(el => {
+    const info = counterMap.get(el);
+    if (!info || info.done) return;
+    info.done = true;
+    const duration = 900, steps = 40, delay = parseInt(el.dataset.delay || '300');
+    const isInt = Number.isInteger(info.target);
+    let step = 0;
+    setTimeout(() => {
+      const t = setInterval(() => {
+        step++;
+        const progress = step / steps;
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const val = info.target * eased;
+        el.textContent = (isInt ? Math.round(val) : val.toFixed(1)) + info.suffix;
+        if (step >= steps) { clearInterval(t); el.textContent = info.target + info.suffix; }
+      }, duration / steps);
+    }, delay);
+  });
+}
+
+function show(n, { syncHash = true } = {}) {
+  cur = Math.max(0, Math.min(n, all.length - 1));
+  all.forEach((s, i) => { s.classList.toggle('active', i === cur); });
+  document.getElementById('progress').style.width = ((cur + 1) / all.length * 100) + '%';
+  document.getElementById('pageNum').textContent = `${cur + 1} / ${all.length}`;
+  updateDots(cur);
+  runCounters(all[cur]);
+  if (syncHash) syncCurrentHash();
+}
+function go(d) { show(cur + d); }
+show(slideIndexFromHash() ?? 0, { syncHash: false });
+window.addEventListener('hashchange', () => { const i = slideIndexFromHash(); if (i === null || i === cur) return; show(i, { syncHash: false }); });
+document.addEventListener('keydown', e => {
+  if (diagramModal.classList.contains('active')) { if (e.key === 'Escape') { e.preventDefault(); closeDiagramModal(); } return; }
+  if (overviewModal.classList.contains('active')) { if (e.key === 'Escape' || e.key.toLowerCase() === 'o') { e.preventDefault(); closeOverview(); } return; }
+  if (e.key === 'Escape' && shortcutsOpen) { shortcutsOpen = false; shortcutsPanel.classList.remove('active'); return; }
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+  if (e.key === 'Home') { e.preventDefault(); show(0); }
+  if (e.key === 'End')  { e.preventDefault(); show(all.length - 1); }
+  if (e.key.toLowerCase() === 'o' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openOverview(); }
+  if (e.key === '?') { e.preventDefault(); toggleShortcuts(); }
+});
+let tx = 0;
+document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; });
+document.addEventListener('touchend', e => {
+  if (diagramModal.classList.contains('active')) return;
+  const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 50) go(d < 0 ? 1 : -1);
+});
+diagramModal.addEventListener('click', e => { if (e.target === diagramModal) closeDiagramModal(); });
+diagramModalClose.addEventListener('click', closeDiagramModal);
+diagramModalBody.addEventListener('wheel', e => {
+  if (!diagramModal.classList.contains('active') || !diagramView.svg) return;
+  e.preventDefault(); e.stopPropagation();
+  updateDiagramZoom(diagramView.scale * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+}, { passive: false });
+diagramModalBody.addEventListener('dblclick', e => {
+  if (!diagramModal.classList.contains('active') || !diagramView.svg) return;
+  e.preventDefault(); updateDiagramZoom(1, e.clientX, e.clientY);
+});
+diagramModalBody.addEventListener('pointerdown', e => {
+  if (!diagramModal.classList.contains('active') || e.button !== 0) return;
+  var sw = diagramView.baseWidth * diagramView.scale, sh = diagramView.baseHeight * diagramView.scale;
+  if (sw <= diagramModalViewport.clientWidth && sh <= diagramModalViewport.clientHeight) return;
+  e.preventDefault();
+  Object.assign(diagramPan, { active: true, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startTranslateX: diagramView.translateX, startTranslateY: diagramView.translateY });
+  diagramModalBody.classList.add('is-panning');
+  if (diagramModalBody.setPointerCapture) diagramModalBody.setPointerCapture(e.pointerId);
+});
+diagramModalBody.addEventListener('pointermove', e => {
+  if (!diagramPan.active || diagramPan.pointerId !== e.pointerId) return;
+  e.preventDefault();
+  diagramView.translateX = diagramPan.startTranslateX + (e.clientX - diagramPan.startX);
+  diagramView.translateY = diagramPan.startTranslateY + (e.clientY - diagramPan.startY);
+  renderDiagramViewport();
+});
+function stopDiagramPan(e) {
+  if (!diagramPan.active) return;
+  if (e.pointerId !== undefined && diagramPan.pointerId !== e.pointerId) return;
+  try { if (diagramModalBody.releasePointerCapture && diagramPan.pointerId !== null) diagramModalBody.releasePointerCapture(diagramPan.pointerId); } catch (_) {}
+  diagramPan.active = false; diagramPan.pointerId = null; diagramModalBody.classList.remove('is-panning');
+}
+diagramModalBody.addEventListener('pointerup', stopDiagramPan);
+diagramModalBody.addEventListener('pointercancel', stopDiagramPan);
+window.addEventListener('resize', () => { if (diagramModal.classList.contains('active') && diagramView.svg) renderDiagramViewport(); });
+
+const ENABLE_WHEEL_NAV = true, WHEEL_THRESHOLD = 90, WHEEL_COOLDOWN_MS = 650, WHEEL_RESET_MS = 180;
+let wheelAccum = 0, wheelLastAt = 0, wheelResetTimer = null;
+function isInteractiveTarget(node) { const el = node instanceof Element ? node : null; return !!el && !!el.closest('input, textarea, select, [contenteditable="true"]'); }
+function hasScrollableParent(node, dy) {
+  let el = node instanceof Element ? node : null;
+  while (el && el !== document.body) {
+    const s = window.getComputedStyle(el);
+    if (/(auto|scroll|overlay)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+      if ((dy < 0 && el.scrollTop > 0) || (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+document.addEventListener('wheel', e => {
+  if (diagramModal.classList.contains('active') || !ENABLE_WHEEL_NAV || all.length <= 1) return;
+  const delta = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
+  if (!delta || isInteractiveTarget(e.target) || hasScrollableParent(e.target, delta)) return;
+  const now = Date.now();
+  if (now - wheelLastAt < WHEEL_COOLDOWN_MS) { e.preventDefault(); return; }
+  if (wheelAccum && Math.sign(wheelAccum) !== Math.sign(delta)) wheelAccum = 0;
+  wheelAccum += delta;
+  clearTimeout(wheelResetTimer);
+  wheelResetTimer = setTimeout(() => { wheelAccum = 0; }, WHEEL_RESET_MS);
+  if (Math.abs(wheelAccum) < WHEEL_THRESHOLD) { e.preventDefault(); return; }
+  e.preventDefault(); go(wheelAccum > 0 ? 1 : -1); wheelLastAt = now; wheelAccum = 0;
+}, { passive: false });
+
+const MERMAID_THEME = {
+  primaryColor: '#1c2128',
+  primaryBorderColor: '#76b900',
+  primaryTextColor: '#e6edf3',
+  lineColor: '#76b900',
+  secondaryColor: '#161b22',
+  tertiaryColor: '#0d1117',
+  background: '#0d1117',
+  mainBkg: '#1c2128',
+  nodeBorder: '#76b900',
+  clusterBkg: '#161b22',
+  titleColor: '#e6edf3',
+  edgeLabelBackground: '#161b22',
+  fontSize: '14px'
+};
+
+function _initMermaid() {
+  if (typeof mermaid === 'undefined') return false;
+  try {
+    mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: MERMAID_THEME, flowchart: { curve: 'basis', htmlLabels: true } });
+    mermaid.run().then(() => { enhanceMermaidDiagrams(document); }).catch(() => {});
+    return true;
+  } catch (_) { return false; }
+}
+if (!_initMermaid()) { window.addEventListener('load', () => { _initMermaid(); }); }
+
+// ── IDE tab switcher ─────────────────────────────────────────────────
+function ideTab(tabEl, contentId) {
+  const window_ = tabEl.closest('.ide-window');
+  window_.querySelectorAll('.ide-tab').forEach(t => t.classList.remove('active'));
+  window_.querySelectorAll('.ide-content').forEach(c => c.classList.remove('active'));
+  tabEl.classList.add('active');
+  const content = document.getElementById(contentId);
+  if (content) content.classList.add('active');
+}
+</script>
+</body>
+</html>
