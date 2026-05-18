@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Why Spec-Driven Development?</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,6 +30,95 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 
 @media (max-height: 700px) { .slide { padding: clamp(1rem, 3vh, 2rem) clamp(1.5rem, 4vw, 3rem); } }
 @media (max-height: 600px) { .slide { padding: clamp(0.75rem, 2vh, 1.5rem) clamp(1rem, 3vw, 2rem); } }
+
+/* ===== Mobile: slides scroll vertically on small screens ===== */
+@media (max-width: 768px) {
+  html, body { overflow: hidden; } /* keep body locked */
+  .slide {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+    padding: 3.8rem 1.3rem 5.5rem !important;
+    transform: translateX(40px); /* keep transition */
+  }
+  .slide.active { transform: translateX(0); }
+
+  /* Stack all multi-column layouts */
+  .two-col, .two-col-wide { grid-template-columns: 1fr !important; gap: 0.9rem; }
+  .cards-3, .cards-4      { grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+
+  /* Typography scale down */
+  h1 { font-size: clamp(1.6rem, 7vw, 2.2rem); }
+  h2 { font-size: clamp(1.1rem, 5vw, 1.5rem); margin-bottom: 0.8rem; }
+  .lead { font-size: clamp(0.9rem, 3.5vw, 1.1rem); }
+  p    { font-size: clamp(0.82rem, 3vw, 1rem); }
+
+  /* Cards */
+  .card { padding: 0.75rem; }
+  .card-icon { font-size: 1.3rem; }
+  .card-title { font-size: 0.82rem; }
+  .card-body  { font-size: 0.72rem; }
+
+  /* IDE / terminal windows: scrollable */
+  .ide-window { font-size: 0.64rem; }
+  .ide-content, .ide-window > div:last-child { max-height: 220px; overflow-y: auto; }
+
+  /* Nav buttons: bigger touch targets */
+  .nav { bottom: 14px; right: 14px; gap: 6px; }
+  .nav button { width: 44px; height: 44px; font-size: 1.1em; }
+
+  /* Dot nav: compact, max-width capped */
+  .dot-nav { bottom: 12px; padding: 5px 10px; gap: 5px; max-width: calc(100vw - 120px); overflow-x: auto; }
+  .dot { width: 7px; height: 7px; }
+  .dot.active { width: 20px; }
+
+  /* Help button */
+  .help-btn { right: 72px; bottom: 16px; width: 30px; height: 30px; font-size: 0.75rem; }
+
+  /* Page counter */
+  .page-num { font-size: 0.7em; bottom: 18px; left: 14px; }
+
+  /* Overview grid */
+  .overview-modal { padding: 20px 16px; }
+  .overview-grid  { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .overview-thumb { padding: 10px 9px; }
+
+  /* Shortcuts panel: full width */
+  .shortcuts-panel { width: calc(100vw - 32px); min-width: unset; left: 16px; right: 16px; transform: none; top: 50%; transform: translateY(-50%); }
+
+  /* Check lists */
+  .check-list li { font-size: 0.8rem; }
+
+  /* Code blocks */
+  .code-block { font-size: 0.66rem; }
+
+  /* Two-col stat row on OpenSpec slide */
+  .stat-num { font-size: clamp(1.5rem, 5vw, 2rem); }
+}
+
+@media (max-width: 480px) {
+  .slide { padding: 3.2rem 1rem 5rem !important; }
+  .cards-2 { grid-template-columns: 1fr; }
+  .cards-3 { grid-template-columns: 1fr; }
+  .cards-4 { grid-template-columns: 1fr 1fr; }
+  h1 { font-size: clamp(1.4rem, 8vw, 1.9rem); }
+  h2 { font-size: clamp(1rem, 5.5vw, 1.3rem); }
+  .tag  { font-size: 0.65rem; }
+  .lead { font-size: 0.85rem; }
+  .dot-nav { max-width: calc(100vw - 100px); }
+}
+
+/* Landscape phone — keep single viewport if it fits */
+@media (max-width: 768px) and (orientation: landscape) and (max-height: 500px) {
+  .slide {
+    justify-content: flex-start;
+    padding-top: 2.5rem !important;
+    padding-bottom: 4rem !important;
+  }
+  .cards-3 { grid-template-columns: repeat(3, 1fr); }
+  .two-col { grid-template-columns: 1fr 1fr !important; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
   .slide { transition-duration: 0.2s !important; }
@@ -1263,12 +1352,15 @@ document.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'o' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openOverview(); }
   if (e.key === '?') { e.preventDefault(); toggleShortcuts(); }
 });
-let tx = 0;
-document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; });
+let tx = 0, ty = 0;
+document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
   if (diagramModal.classList.contains('active')) return;
-  const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 50) go(d < 0 ? 1 : -1);
-});
+  const dx = e.changedTouches[0].clientX - tx;
+  const dy = e.changedTouches[0].clientY - ty;
+  // Only trigger slide change if horizontal swipe is dominant (not a vertical scroll)
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+}, { passive: true });
 diagramModal.addEventListener('click', e => { if (e.target === diagramModal) closeDiagramModal(); });
 diagramModalClose.addEventListener('click', closeDiagramModal);
 diagramModalBody.addEventListener('wheel', e => {
