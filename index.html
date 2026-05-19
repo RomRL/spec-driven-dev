@@ -613,6 +613,106 @@ const slides = [
     </div>
   </section>`,
 
+  // ── Slide 2b: Why Claude/Cursor alone isn't enough ───────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">Root Cause</span>
+    <h2 data-enter style="--i:1">Claude &amp; Cursor are great.<br>The problem is what you feed them.</h2>
+    <div class="cards cards-2" style="margin-top:0;">
+      <div class="card card-red" data-enter style="--i:2">
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+          <span style="font-size:1.2rem;">🌀</span>
+          <div class="card-title" style="margin:0;">Context rot</div>
+        </div>
+        <div class="card-body">Long sessions degrade the AI's memory of earlier decisions. It stops following your architecture and starts <span style="color:#f85149;">filling gaps with its best guess.</span></div>
+      </div>
+      <div class="card card-red" data-enter style="--i:3">
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+          <span style="font-size:1.2rem;">🃏</span>
+          <div class="card-title" style="margin:0;">Confabulation cascade</div>
+        </div>
+        <div class="card-body">AI hallucinates a successful step, then builds everything after on that <span style="color:#f85149;">false foundation.</span> You only discover it when the feature is "done."</div>
+      </div>
+      <div class="card card-red" data-enter style="--i:4">
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+          <span style="font-size:1.2rem;">📜</span>
+          <div class="card-title" style="margin:0;">Rules help — reasoning disappears</div>
+        </div>
+        <div class="card-body"><span style="color:#76b900;">✓ Rules files (.cursorrules, CLAUDE.md) do enforce patterns.</span> But they capture <em>what</em> a pattern is — not <em>why</em> it was chosen, what was rejected, or whether it still applies. Six months later, nobody can tell a <span style="color:#f85149;">deliberate decision from an accidental habit.</span> OpenSpec's <code style="font-size:0.8em;background:rgba(255,255,255,0.08);padding:0.1em 0.3em;border-radius:3px;">design.md</code> + archive = rules with the reasoning baked in.</div>
+      </div>
+      <div class="card card-red" data-enter style="--i:5">
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+          <span style="font-size:1.2rem;">🎯</span>
+          <div class="card-title" style="margin:0;">"Almost right" ships</div>
+        </div>
+        <div class="card-body">Code looks correct, passes review, reaches production. The AI filled an ambiguity the wrong way. <span style="color:#f85149;">Hours of debugging</span> to find an assumption nobody wrote down.</div>
+      </div>
+    </div>
+    <div data-enter style="--i:6" style="margin-top:clamp(0.6rem,1.5vh,1rem);padding:clamp(0.5rem,1.2vh,0.8rem) clamp(0.8rem,1.5vw,1.2rem);border-left:3px solid var(--accent);background:var(--surface);border-radius:0 8px 8px 0;">
+      <span style="font-size:clamp(0.75rem,1.3vw,0.88rem);color:var(--text-dim);font-style:italic;">"The constraint was never how fast AI writes code. It was always the clarity of <em style="color:var(--text);">what to build</em> before the first line is written."</span>
+    </div>
+  </section>`,
+
+  // ── Slide 2c: /goal vs spec ──────────────────────────────────────────
+  `<section class="slide">
+    <span class="tag" data-enter style="--i:0">New in Claude Code · May 2026</span>
+    <h2 data-enter style="--i:1"><code style="font-family:'JetBrains Mono',monospace;color:var(--accent);font-size:0.9em;">/goal</code> solves <em>"when done."</em><br>Not <em>"what to build."</em></h2>
+    <div class="two-col" style="align-items:start;margin-top:0;gap:clamp(1rem,2.5vw,2rem);">
+
+      <!-- LEFT: what /goal is -->
+      <div data-enter style="--i:2">
+        <div class="card card-blue" style="margin-bottom:0.7rem;">
+          <div class="card-title" style="color:#58a6ff;margin-bottom:0.5rem;">What <code style="font-family:'JetBrains Mono',monospace;font-size:0.9em;">/goal</code> does</div>
+          <div class="card-body">Sets a <strong style="color:var(--text);">verifiable finish line.</strong> After every turn, a fresh Haiku model checks the condition and decides: done or keep going.</div>
+        </div>
+        <div class="ide-window" style="margin-bottom:0.7rem;">
+          <div class="ide-titlebar"><div class="ide-dot" style="background:#f85149;"></div><div class="ide-dot" style="background:#d29922;"></div><div class="ide-dot" style="background:#3fb950;"></div><div class="ide-path">Works great when "done" is provable</div></div>
+          <div style="padding:0.6rem 0.8rem;font-family:'JetBrains Mono',monospace;font-size:clamp(0.6rem,1vw,0.7rem);display:flex;flex-direction:column;gap:2px;">
+            <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/goal</span> <span style="color:#a5d6ff;">all tests pass and lint is clean</span></div>
+            <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/goal</span> <span style="color:#a5d6ff;">build exits 0, no other file modified</span></div>
+            <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/goal</span> <span style="color:#a5d6ff;">queue is empty, stop after 20 turns</span></div>
+          </div>
+        </div>
+        <div class="card" style="border-color:rgba(248,81,73,0.3);background:rgba(248,81,73,0.06);">
+          <div class="card-title" style="color:#f85149;margin-bottom:0.4rem;">What it can't do</div>
+          <div class="card-body">The evaluator only reads what's already in the transcript. It <strong style="color:var(--text);">doesn't know your requirements,</strong> constraints, or why you're building the feature. Without a spec, Claude still guesses.</div>
+        </div>
+      </div>
+
+      <!-- RIGHT: the gap + combo -->
+      <div data-enter style="--i:3">
+        <div style="margin-bottom:0.7rem;">
+          <div style="font-size:clamp(0.72rem,1.2vw,0.82rem);color:var(--text-dim);margin-bottom:0.5rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Without a spec</div>
+          <div class="ide-window">
+            <div class="ide-titlebar"><div class="ide-dot" style="background:#f85149;"></div><div class="ide-dot" style="background:#d29922;"></div><div class="ide-dot" style="background:#3fb950;"></div><div class="ide-path" style="color:#f85149;">vague → wrong thing, done fast</div></div>
+            <div style="padding:0.6rem 0.8rem;font-family:'JetBrains Mono',monospace;font-size:clamp(0.6rem,1vw,0.7rem);display:flex;flex-direction:column;gap:2px;">
+              <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/goal</span> <span style="color:#a5d6ff;">"implement dark mode"</span></div>
+              <div style="color:#555;">→ Claude guesses: CSS only? Toggle? Persist?</div>
+              <div style="color:#555;">→ Builds something. Tests pass.</div>
+              <div style="color:#f85149;">✗ Not what you meant. All tasks complete!</div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:clamp(0.72rem,1.2vw,0.82rem);color:var(--text-dim);margin-bottom:0.5rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Spec + /goal</div>
+          <div class="ide-window">
+            <div class="ide-titlebar"><div class="ide-dot" style="background:#f85149;"></div><div class="ide-dot" style="background:#d29922;"></div><div class="ide-dot" style="background:#3fb950;"></div><div class="ide-path" style="color:#76b900;">clear → right thing, verified</div></div>
+            <div style="padding:0.6rem 0.8rem;font-family:'JetBrains Mono',monospace;font-size:clamp(0.6rem,1vw,0.7rem);display:flex;flex-direction:column;gap:2px;">
+              <div style="color:#3d4654;"># spec defines: toggle, CSS vars, localStorage</div>
+              <div><span style="color:#3fb950;">$</span> <span style="color:#76b900;">/goal</span> <span style="color:#a5d6ff;">tests pass, theme persists on reload</span></div>
+              <div style="color:#8b949e;">→ Claude reads spec, knows exactly what to build</div>
+              <div style="color:#3fb950;">✓ Right implementation. Verified. Done.</div>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:0.7rem;padding:0.5rem 0.8rem;border-left:3px solid var(--accent);background:var(--surface);border-radius:0 6px 6px 0;">
+          <div style="font-size:clamp(0.7rem,1.2vw,0.8rem);color:var(--text-dim);font-style:italic;">"A spec is the context the work runs against. The goal is just the short, verifiable statement of when to stop."</div>
+          <div style="font-size:clamp(0.62rem,1vw,0.7rem);color:var(--accent);margin-top:3px;">— Claude Code Docs</div>
+        </div>
+      </div>
+
+    </div>
+  </section>`,
+
   // ── Slide 3: What is SDD ─────────────────────────────────────────────
   `<section class="slide">
     <span class="tag" data-enter style="--i:0">The Solution</span>
@@ -1209,6 +1309,8 @@ function enhanceMermaidDiagrams(root = document) {
 const slideMeta = [
   { tag: 'Intro',        title: 'Why Spec-Driven Dev?' },
   { tag: 'Problem',      title: 'AI is fast in the wrong direction' },
+  { tag: 'Root Cause',   title: 'Why Claude & Cursor alone aren\'t enough' },
+  { tag: '/goal vs spec', title: '/goal solves when done — not what to build' },
   { tag: 'Solution',     title: 'What is SDD?' },
   { tag: 'Comparison',   title: 'Before vs After' },
   { tag: 'Benefits',     title: 'What the team gains' },
